@@ -253,12 +253,6 @@ function attach(variant, startPosition) {
   video.playbackRate = +$("speed").value;
 }
 
-// Firefox's own controls sometimes leave the time out, so always show it ourselves.
-function drawClock() {
-  $("clock").textContent = `${fmtTime(video.currentTime)} / ${fmtTime(Number.isFinite(video.duration) ? video.duration : current?.total)}`;
-}
-for (const type of ["timeupdate", "seeking", "durationchange", "emptied"]) video.addEventListener(type, drawClock);
-
 video.addEventListener("playing", () => { if (parent !== window) parent.postMessage("playing", "https://www.twitch.tv"); });
 video.addEventListener("loadedmetadata", () => { video.playbackRate = +$("speed").value; });
 $("quality").addEventListener("change", (e) => setQuality(+e.target.value).then(drawRange).catch((err) => status(err.message, true)));

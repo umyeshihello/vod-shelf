@@ -31,7 +31,6 @@ summary { cursor: pointer; color: var(--dim); }
 video { width: 100%; aspect-ratio: 16/9; max-height: calc(100vh - 335px); min-height: 180px; background: #000; border-radius: 6px; display: block; }
 .row { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-top: 10px; }
 .row label { display: flex; align-items: center; gap: 6px; }
-#clock { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 .grow { flex: 1; } #size { color: var(--dim); } #speed { width: 110px; } #speedOut { width: 42px; }
 .cut { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 14px; }
 .track { position: relative; height: 24px; }
