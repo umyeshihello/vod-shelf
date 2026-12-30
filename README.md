@@ -7,12 +7,13 @@ A from-scratch replacement for "Twitch VOD Downloader and Viewer" 2.15, which st
 
 ## Install
 
-Download `vod-shelf-1.0.1.zip` from the [latest release](https://github.com/umyeshihello/vod-shelf/releases/latest).
+1. Download `vod-shelf-1.0.1.xpi` from the [latest release](https://github.com/umyeshihello/vod-shelf/releases/latest).
+2. Drag it into a Firefox window and choose **Add**.
 
-- **To try it:** open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, pick `vod-shelf-1.0.1.zip`. It goes away when Firefox restarts.
-- **To keep it:** normal Firefox only keeps signed add-ons. Submit the zip at <https://addons.mozilla.org/developers/> as
-  "On your own" (unlisted), then install the signed `.xpi` it gives you. One person can sign it and share that file.
-- Firefox Developer Edition, Nightly and ESR can install the zip unsigned if `xpinstall.signatures.required` is `false` in `about:config`.
+It's signed by Mozilla, so it stays installed after a restart. It doesn't update itself: install new versions the same way.
+
+To run it from source instead, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and pick
+`extension/manifest.json`. That lasts until Firefox restarts.
 
 Needs Firefox 140 or newer.
 
