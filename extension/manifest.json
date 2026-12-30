@@ -1,0 +1,61 @@
+{
+  "manifest_version": 2,
+  "name": "VOD Shelf for Twitch",
+  "version": "1.0.0",
+  "description": "Watch, rewind, trim and download Twitch VODs, including recent streams missing from the channel page.",
+  "icons": {
+    "48": "icons/icon.svg",
+    "96": "icons/icon.svg"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "vod-shelf@umyeshihello.github.io",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    }
+  },
+  "permissions": [
+    "downloads",
+    "storage",
+    "unlimitedStorage",
+    "https://gql.twitch.tv/*",
+    "https://usher.ttvnw.net/*",
+    "https://*.cloudfront.net/*",
+    "https://twitchtracker.com/*"
+  ],
+  "background": {
+    "page": "background.html"
+  },
+  "browser_action": {
+    "default_icon": "icons/icon.svg",
+    "default_title": "VOD Shelf"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.twitch.tv/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://twitchtracker.com/*/streams*"
+      ],
+      "js": [
+        "tracker-page.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    "app.html"
+  ],
+  "content_security_policy": "script-src 'self'; object-src 'none'; frame-src 'none'"
+}

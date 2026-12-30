@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>VOD Shelf</title>
+<link rel="icon" href="icons/icon.svg">
+<link rel="stylesheet" href="app.css">
+<body>
+<form id="search">
+  <input id="query" aria-label="Channel or link" placeholder="Channel name, VOD link or TwitchTracker link" autocomplete="off" spellcheck="false">
+  <button>Search</button>
+</form>
+<main>
+  <p id="status" role="status" hidden></p>
+  <p id="note" hidden></p>
+  <p id="blocked" hidden><button id="openTracker" type="button">Open TwitchTracker</button> This updates by itself once the page has loaded there.</p>
+  <section id="list" hidden>
+    <h1 id="channel"></h1>
+    <ul id="streams"></ul>
+  </section>
+  <section id="player" hidden>
+    <div class="heading"><button id="back" type="button">← Streams</button><h1 id="title"></h1></div>
+    <video id="video" controls autoplay playsinline></video>
+    <div class="row">
+      <label>Quality <select id="quality"></select></label>
+      <label>Speed <input id="speed" type="range" min="0.25" max="3" step="0.25" value="1"> <output id="speedOut">1×</output></label>
+      <button id="golive" type="button" hidden>Jump to live</button>
+      <button id="pip" type="button" hidden>Picture-in-picture</button>
+    </div>
+    <div class="cut">
+      <div class="track"><div id="fill"></div>
+        <input id="from" type="range" min="0" step="1" aria-label="Start of download">
+        <input id="to" type="range" min="0" step="1" aria-label="End of download"></div>
+      <div class="row">
+        <label>From <input id="fromText" size="8"></label><button id="fromNow" type="button">Use current time</button>
+        <label>To <input id="toText" size="8"></label><button id="toNow" type="button">Use current time</button>
+        <button id="all" type="button">Whole VOD</button>
+        <span class="grow"></span><span id="size"></span>
+        <button id="download" type="button" class="primary">Download</button>
+      </div>
+    </div>
+  </section>
+  <details id="manual" hidden>
+    <summary>Look up a stream by its details</summary>
+    <form id="manualForm" class="row">
+      <label>Channel <input name="login" required pattern="\w+" size="16"></label>
+      <label>Stream ID <input name="streamId" required pattern="\d+" size="16"></label>
+      <label>Start time (UTC) <input name="start" type="datetime-local" step="1" required></label>
+      <button>Find</button>
+    </form>
+  </details>
+</main>
+<ul id="jobs"></ul>
+<script src="vendor/hls.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
