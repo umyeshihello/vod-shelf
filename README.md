@@ -35,7 +35,7 @@ Your Twitch login token is read from the Twitch page, kept in memory, and only s
 
 ## Development
 
-`node --test test/` runs the unit tests. Third-party code in `extension/vendor` is unmodified from npm:
+`node --test` runs the unit tests. Third-party code in `extension/vendor` is unmodified from npm:
 hls.js 1.7.5 (Apache-2.0) and mediabunny 1.66.8 (MPL-2.0).
 
 To release: raise `version` in `extension/manifest.json`, commit, then push a matching tag such as `v1.0.3`. GitHub Actions

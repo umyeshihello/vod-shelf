@@ -15,7 +15,7 @@ jobs:
         with: { node-version: 24 }
       - name: Tag matches manifest version
         run: test "$GITHUB_REF_NAME" = "v$(jq -r .version extension/manifest.json)"
-      - run: node --test test/
+      - run: node --test
       - run: npx --yes web-ext@10.10.0 lint --self-hosted --source-dir extension
   release:
     needs: check
