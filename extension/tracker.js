@@ -1,4 +1,6 @@
-// Reads stream history from TwitchTracker pages. Used on pages we fetch and on ones the user opens.
+// Reads stream history from TwitchTracker pages and keeps it in memory until Firefox closes. Used on pages we fetch and on ones the user opens.
+
+import * as store from "./store.js";
 
 const MAX_AGE = 60 * 86400; // Twitch keeps nothing longer than this
 const epoch = (iso) => Math.floor(Date.parse(iso) / 1000);
@@ -22,12 +24,12 @@ export function parseTracker(html, url) {
       rows.push({ streamId: id, start, exact: false, duration: hours * 3600 || null, title: a.querySelector(".what b")?.textContent.trim() || "" });
     }
   }
-  return { login: login.toLowerCase(), rows, full: !streamId && rows.length > 0 };
+  return { login: login.toLowerCase(), rows, full: !streamId && /<title>[^<]*TwitchTracker/i.test(html) };
 }
 
 /** { at, rows }, where `at` is when a full history page was last read. */
 export async function loadTracked(login) {
-  return (await browser.storage.local.get(key(login)))[key(login)] || { rows: [] };
+  return (await store.get(key(login))) || { rows: [] };
 }
 export const loadRows = async (login) => (await loadTracked(login)).rows;
 
@@ -43,13 +45,6 @@ export async function saveRows({ login, rows, full }) {
     byId.set(r.streamId, next);
   }
   const all = [...byId.values()].filter((r) => r.start > Date.now() / 1000 - MAX_AGE);
-  await browser.storage.local.set({ [key(login)]: { at: full ? Date.now() : stored.at, rows: all } });
+  await store.set(key(login), { at: full ? Date.now() : stored.at, rows: all });
   return all;
-}
-
-export function onRowsSaved(fn) {
-  browser.storage.onChanged.addListener((changes) => {
-    for (const [k, c] of Object.entries(changes))
-      if (k.startsWith("tracked:") && c.newValue && JSON.stringify(c.newValue.rows) !== JSON.stringify(c.oldValue?.rows)) fn(k.slice(8));
-  });
 }

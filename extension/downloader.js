@@ -15,7 +15,7 @@ async function fetchBytes(url, signal) {
   for (let attempt = 0; ; attempt++) {
     signal.throwIfAborted();
     try {
-      const res = await fetch(url, { credentials: "omit", signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]) });
+      const res = await fetch(url, { credentials: "omit", cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]) });
       if (res.status === 403 || res.status === 404) return null;
       if (!res.ok) throw new Error(`Server returned ${res.status}`);
       return new Uint8Array(await res.arrayBuffer());

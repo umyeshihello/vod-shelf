@@ -1,6 +1,6 @@
 // On a TwitchTracker page the user opened: remember the streams it lists, and offer a way back.
 (() => {
-  if (!document.querySelector('a[href*="/streams"]')) return; // still on the "checking you're human" page
+  if (!/TwitchTracker/.test(document.title)) return; // still on the "checking you're human" page
   browser.runtime.sendMessage({ cmd: "trackerPage", html: document.documentElement.outerHTML });
   const a = document.createElement("a");
   a.textContent = "Open in VOD Shelf";

@@ -30,7 +30,11 @@ Needs Firefox 140 or newer.
 
 ## Privacy
 
-No analytics and no server of its own. It talks to Twitch and to TwitchTracker, which sees the channel names you look up.
+No analytics and no server of its own. Nothing is saved between Firefox sessions: stream lists and found streams are kept in
+memory and forgotten when Firefox closes. While a download runs, its data sits in a temporary file, which is deleted once the
+video is in your Downloads folder (or at the next start, if Firefox was closed midway).
+
+It talks to Twitch and to TwitchTracker, which sees the channel names you look up.
 Your Twitch login token is read from the Twitch page, kept in memory, and only sent to Twitch.
 
 ## Development

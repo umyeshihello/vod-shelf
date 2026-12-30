@@ -1,5 +1,5 @@
 import * as api from "./api.js";
-import { loadRows, onRowsSaved } from "./tracker.js";
+import { loadRows } from "./tracker.js";
 import { fixMuted, fmtBytes, fmtTime, mergeStreams, parsePlaylist, parseTarget, parseTime } from "./lib.js";
 
 const $ = (id) => document.getElementById(id);
@@ -13,10 +13,9 @@ let retry = null;     // { login, run } while waiting for the user to open Twitc
 
 function showBlocked(url, login, run) {
   $("blocked").hidden = !url;
-  $("openTracker").onclick = () => browser.tabs.create({ url });
+  $("openTracker").onclick = () => browser.runtime.sendMessage({ cmd: "openTracker", url }); // the pop-up on Twitch can't open tabs itself
   retry = url ? { login, run } : null;
 }
-onRowsSaved((login) => { if (retry?.login === login) retry.run(); });
 
 function status(text, isError = false) {
   $("status").textContent = text || "";
@@ -73,7 +72,21 @@ async function loadChannel(login) {
   };
 }
 
+/** Loads thumbnails as they scroll into view, without leaving copies in Firefox's disk cache. */
+const thumbs = new IntersectionObserver((entries) => {
+  for (const { isIntersecting, target } of entries) {
+    if (!isIntersecting) continue;
+    thumbs.unobserve(target);
+    fetch(target.dataset.src, { credentials: "omit", cache: "no-store" }).then(async (r) => {
+      if (!r.ok) return;
+      target.onload = target.onerror = () => URL.revokeObjectURL(target.src);
+      target.src = URL.createObjectURL(await r.blob());
+    }, () => {});
+  }
+});
+
 function showList() {
+  thumbs.disconnect();
   screen("list");
   status(channel.rows.length ? "" : "No streams found in the last 60 days.");
   $("channel").textContent = channel.name;
@@ -85,8 +98,9 @@ function showList() {
     const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls, textContent: text || "" });
     const li = document.createElement("li");
     const b = document.createElement("button");
-    const thumb = row.vod?.thumb ? Object.assign(new Image(), { src: row.vod.thumb, alt: "", loading: "lazy" }) : document.createElement("div");
+    const thumb = row.vod?.thumb ? Object.assign(new Image(), { alt: "" }) : document.createElement("div");
     thumb.className = "thumb";
+    if (row.vod?.thumb) { thumb.dataset.src = row.vod.thumb; thumbs.observe(thumb); }
     const text = document.createElement("div");
     const date = new Date(row.start * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
     text.append(el("div", "name", row.title || "Untitled stream"),
@@ -172,27 +186,61 @@ async function setQuality(index, alive = () => true) {
   // Estimate the size from one segment in the middle.
   item.rate = null;
   const mid = list.segments[Math.floor(list.segments.length / 2)];
-  if (mid) fetch(mid.url, { method: "HEAD", credentials: "omit" }).then((r) => {
+  if (mid) fetch(mid.url, { method: "HEAD", credentials: "omit", cache: "no-store" }).then((r) => {
     if (item.variant === variant && r.ok) { item.rate = r.headers.get("content-length") / mid.dur; drawRange(); }
   }, () => {});
 }
 
-const BaseLoader = Hls.DefaultConfig.loader;
-class PlaylistLoader extends BaseLoader {
-  load(context, config, callbacks) {
-    super.load(context, config, {
-      ...callbacks,
-      onSuccess: (res, ...rest) => {
-        if (typeof res.data === "string") res.data = fixMuted(res.data);
-        callbacks.onSuccess(res, ...rest);
-      },
-    });
+/** hls.js's own loader lets Firefox keep the video in its disk cache. This one doesn't. */
+class NoCacheLoader {
+  constructor() {
+    this.stats = {
+      aborted: false, loaded: 0, retry: 0, total: 0, chunkCount: 0, bwEstimate: 0,
+      loading: { start: 0, first: 0, end: 0 }, parsing: { start: 0, end: 0 }, buffering: { start: 0, first: 0, end: 0 },
+    };
+    this.ctl = new AbortController();
   }
+  async load(context, config, callbacks) {
+    this.context = context;
+    this.callbacks = callbacks;
+    const { stats, ctl } = this;
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; ctl.abort(); }, config.loadPolicy?.maxLoadTimeMs || config.timeout || 20000);
+    stats.loading.start = performance.now();
+    try {
+      const headers = context.rangeEnd ? { Range: `bytes=${context.rangeStart}-${context.rangeEnd - 1}` } : {};
+      const res = await fetch(context.url, { headers, credentials: "omit", cache: "no-store", signal: ctl.signal });
+      stats.loading.first = performance.now();
+      if (!res.ok) return this.callbacks?.onError({ code: res.status, text: res.statusText }, context, res, stats);
+      const binary = context.responseType === "arraybuffer";
+      const data = binary ? await res.arrayBuffer() : fixMuted(await res.text());
+      stats.loading.end = performance.now();
+      stats.loaded = stats.total = binary ? data.byteLength : data.length;
+      this.callbacks?.onSuccess({ url: res.url, data, code: res.status }, stats, context, res);
+    } catch (e) {
+      if (timedOut) this.callbacks?.onTimeout(stats, context, null);
+      else this.callbacks?.onError({ code: 0, text: e.message }, context, null, stats);
+    } finally { clearTimeout(timer); }
+  }
+  abort() {
+    if (!this.callbacks || this.stats.loading.end) return;
+    const { callbacks } = this;
+    this.callbacks = null;
+    this.stats.aborted = true;
+    this.ctl.abort();
+    callbacks.onAbort?.(this.stats, this.context, null);
+  }
+  destroy() {
+    this.callbacks = null;
+    this.ctl.abort();
+  }
+  getCacheAge() { return null; }
+  getResponseHeader() { return null; }
 }
 
 function attach(variant, startPosition) {
   hls?.destroy();
-  hls = new Hls({ pLoader: PlaylistLoader, workerPath: "vendor/hls.worker.js", startPosition, maxBufferLength: 40, backBufferLength: 60 });
+  hls = new Hls({ loader: NoCacheLoader, workerPath: "vendor/hls.worker.js", startPosition, maxBufferLength: 40, backBufferLength: 60 });
   let recovered = 0;
   hls.on(Hls.Events.ERROR, (_, data) => {
     if (!data.fatal) return;
@@ -296,7 +344,10 @@ function drawJobs(jobs) {
     return li;
   }));
 }
-browser.runtime.connect().onMessage.addListener(drawJobs);
+browser.runtime.connect().onMessage.addListener(({ jobs, changed }) => {
+  if (jobs) drawJobs(jobs);
+  if (retry && changed === `tracked:${retry.login}`) retry.run();
+});
 
 // ---------- start ----------
 

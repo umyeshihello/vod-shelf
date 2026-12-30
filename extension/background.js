@@ -1,3 +1,4 @@
+import * as store from "./store.js";
 import { parseTracker, saveRows } from "./tracker.js";
 import { clearLeftovers, downloadRange, fileName } from "./downloader.js";
 
@@ -8,11 +9,14 @@ const jobs = new Map();
 const ports = new Set();
 
 clearLeftovers();
+browser.storage.local.clear(); // versions before 1.0.3 saved stream lists here
+
+store.onSet((key) => { for (const p of ports) p.postMessage({ changed: key }); });
 
 const view = ({ abort, ...job }) => job;
 const broadcast = () => {
   const list = [...jobs.values()].map(view);
-  for (const p of ports) p.postMessage(list);
+  for (const p of ports) p.postMessage({ jobs: list });
   const active = list.filter((j) => j.state === "running").length;
   browser.browserAction.setBadgeText({ text: active ? String(active) : "" });
 };
@@ -64,6 +68,8 @@ async function run(job, req) {
 browser.runtime.onMessage.addListener((msg, sender) => {
   if (sender.id !== browser.runtime.id) return;
   switch (msg.cmd) {
+    case "get": return store.get(msg.key);
+    case "set": return store.set(msg.key, msg.value);
     case "setToken": token = msg.token || null; return;
     case "token": return Promise.resolve(token);
     case "download": {
@@ -78,6 +84,9 @@ browser.runtime.onMessage.addListener((msg, sender) => {
       if (page) saveRows(page);
       return;
     }
+    case "openTracker":
+      if (msg.url.startsWith("https://twitchtracker.com/")) browser.tabs.create({ url: msg.url });
+      return;
     case "openApp": browser.tabs.create({ url: `app.html#${encodeURIComponent(msg.target)}` }); return;
     case "cancel": jobs.get(msg.id)?.abort.abort(); return;
     case "dismiss": if (jobs.get(msg.id)?.state !== "running") { jobs.delete(msg.id); broadcast(); } return;
@@ -87,7 +96,7 @@ browser.runtime.onMessage.addListener((msg, sender) => {
 browser.runtime.onConnect.addListener((port) => {
   ports.add(port);
   port.onDisconnect.addListener(() => ports.delete(port));
-  port.postMessage([...jobs.values()].map(view));
+  port.postMessage({ jobs: [...jobs.values()].map(view) });
 });
 
 browser.browserAction.onClicked.addListener(async (tab) => {

@@ -1,3 +1,4 @@
+import * as store from "./store.js";
 import { loadRows, loadTracked, parseTracker, saveRows } from "./tracker.js";
 import { QUALITIES, parseMaster, parsePreview, qualityLabel, fixMuted } from "./lib.js";
 
@@ -10,7 +11,7 @@ const KNOWN_HOSTS = [
   ...ACTIVE_HOSTS, "ds0h3roq6wcgc", "d2aba1wr3818hz", "d3c27h4odz752x", "ddacn6pr5v0tl", "d3aqoihi2n8ty8",
 ];
 
-const get = (url, opts = {}) => fetch(url, { credentials: "omit", signal: AbortSignal.timeout(20000), ...opts });
+const get = (url, opts = {}) => fetch(url, { credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(20000), ...opts });
 
 async function gql(query, variables) {
   const token = await browser.runtime.sendMessage({ cmd: "token" }).catch(() => null);
@@ -32,14 +33,14 @@ async function gql(query, variables) {
 const epoch = (iso) => Math.floor(Date.parse(iso) / 1000);
 
 async function getHosts(preferred = []) {
-  const { hosts = [] } = await browser.storage.local.get("hosts");
+  const hosts = (await store.get("hosts")) || [];
   return [...new Set([...preferred, ...hosts, ...KNOWN_HOSTS])];
 }
 
 async function rememberHosts(found) {
-  const { hosts = [] } = await browser.storage.local.get("hosts");
+  const hosts = (await store.get("hosts")) || [];
   const next = [...new Set([...found, ...hosts])].slice(0, 20);
-  if (next.join() !== hosts.join()) await browser.storage.local.set({ hosts: next });
+  if (next.join() !== hosts.join()) await store.set("hosts", next);
 }
 
 function toVod(node) {
@@ -177,7 +178,7 @@ async function searchBack({ login, streamId, end, hosts, alive, onStatus }) {
   }, 500);
   const check = async (url) => {
     for (let attempt = 0; attempt < 4 && alive() && !hit; attempt++) {
-      const status = await get(url, { method: "HEAD", cache: "no-store" }).then((r) => r.status, () => 0);
+      const status = await get(url, { method: "HEAD" }).then((r) => r.status, () => 0);
       if (status === 200) return true;
       if (status === 403 || status === 404) return false;
       await new Promise((r) => setTimeout(r, 500 * 2 ** attempt)); // busy or offline, so ease off
@@ -219,7 +220,7 @@ export async function resolveUnlisted({ login, streamId, start, exact, endOnly, 
   onStatus("Looking on Twitch's servers…");
   let hit = null;
   if (endOnly) {
-    const { hosts: seen = [] } = await browser.storage.local.get("hosts");
+    const seen = (await store.get("hosts")) || [];
     const found = await searchBack({ login, streamId, end: start, hosts: [...new Set([...ACTIVE_HOSTS, ...seen])], alive, onStatus });
     if (!alive()) return [];
     if (found) {

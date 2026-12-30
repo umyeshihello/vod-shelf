@@ -9,7 +9,7 @@ main { flex: 1; overflow: auto; padding: 14px 16px; }
 input:not([type=range]), select { background: #18181b; color: inherit; border: 1px solid #53535f; border-radius: 6px; padding: 6px 9px; font: inherit; }
 button { background: #2f2f35; color: inherit; border: 0; border-radius: 6px; padding: 7px 12px; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
 button:hover { background: #45454d; }
-button.primary { background: var(--accent); } button.primary:hover { background: #772ce8; }
+button.primary { background: var(--accent); color: #fff; } button.primary:hover { background: #772ce8; }
 button:disabled { opacity: .5; cursor: default; }
 :focus-visible { outline: 2px solid #a970ff; outline-offset: 1px; }
 h1 { font-size: 17px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
