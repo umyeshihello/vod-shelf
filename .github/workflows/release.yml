@@ -1,0 +1,38 @@
+# Push a tag like v1.2.3 (matching the manifest version) to get that version signed by Mozilla and released.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+concurrency: release
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - name: Tag matches manifest version
+        run: test "$GITHUB_REF_NAME" = "v$(jq -r .version extension/manifest.json)"
+      - run: node --test test/
+      - run: npx --yes web-ext@10.10.0 lint --self-hosted --source-dir extension
+  release:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: cd extension && zip -qr ../unsigned.zip .
+      # Only this step can see the Mozilla key, and it uses no third-party packages.
+      - name: Sign
+        run: node scripts/sign.mjs unsigned.zip dist
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+      - name: Publish
+        run: gh release create "$GITHUB_REF_NAME" dist/vod-shelf.xpi dist/updates.json --verify-tag --generate-notes --title "VOD Shelf ${GITHUB_REF_NAME#v}"
+        env:
+          GH_TOKEN: ${{ github.token }}

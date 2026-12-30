@@ -7,10 +7,11 @@ A from-scratch replacement for "Twitch VOD Downloader and Viewer" 2.15, which st
 
 ## Install
 
-1. Download `vod-shelf-1.0.1.xpi` from the [latest release](https://github.com/umyeshihello/vod-shelf/releases/latest).
+1. Download [`vod-shelf.xpi`](https://github.com/umyeshihello/vod-shelf/releases/latest/download/vod-shelf.xpi).
 2. Drag it into a Firefox window and choose **Add**.
 
-It's signed by Mozilla, so it stays installed after a restart. It doesn't update itself: install new versions the same way.
+It's signed by Mozilla, so it stays installed after a restart. From 1.0.2 on, Firefox also
+updates it automatically. If you have 1.0.1, install the new version once by hand.
 
 To run it from source instead, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and pick
 `extension/manifest.json`. That lasts until Firefox restarts.
@@ -36,3 +37,7 @@ Your Twitch login token is read from the Twitch page, kept in memory, and only s
 
 `node --test test/` runs the unit tests. Third-party code in `extension/vendor` is unmodified from npm:
 hls.js 1.7.5 (Apache-2.0) and mediabunny 1.66.8 (MPL-2.0).
+
+To release: raise `version` in `extension/manifest.json`, commit, then push a matching tag such as `v1.0.3`. GitHub Actions
+gets it signed by Mozilla and publishes it, and installed copies update from there. If Mozilla holds the version for review,
+re-run the job once it's approved.

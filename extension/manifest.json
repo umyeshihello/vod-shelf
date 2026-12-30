@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "VOD Shelf for Twitch",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Watch, rewind, trim and download Twitch VODs, including recent streams missing from the channel page.",
   "icons": {
     "48": "icons/icon.svg",
@@ -15,7 +15,8 @@
         "required": [
           "none"
         ]
-      }
+      },
+      "update_url": "https://github.com/umyeshihello/vod-shelf/releases/latest/download/updates.json"
     }
   },
   "permissions": [
