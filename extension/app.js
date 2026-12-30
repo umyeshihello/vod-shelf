@@ -37,6 +37,7 @@ function screen(name) {
   $("player").hidden = name !== "player";
   $("manual").hidden = name === "player";
   $("note").hidden = true;
+  $("stop").hidden = true;
   showBlocked(null);
   if (name !== "player") stop();
 }
@@ -47,6 +48,7 @@ async function go(fn) {
   const alive = () => mine === ticket;
   try { await fn(alive); } catch (e) {
     if (!alive()) return;
+    $("stop").hidden = true;
     status(e.message || String(e), true);
     if (e.url) showBlocked(e.url, channel.login, () => go(fn));
   }
@@ -89,6 +91,7 @@ function showList() {
     const date = new Date(row.start * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
     text.append(el("div", "name", row.title || "Untitled stream"),
       el("div", "when", row.duration && !row.live ? `${date} · ${fmtTime(row.duration)}` : date));
+    if (row.endOnly) text.lastChild.textContent = `Ended ${date}`;
     const [cls, label] = row.live ? ["live", "Live"] : row.vod?.subOnly ? ["sub", "Sub-only"] : row.vod ? ["", "VOD"] : ["unlisted", "Not on channel"];
     b.append(thumb, text, el("span", `tag ${cls}`, label));
     b.addEventListener("click", () => go((alive) => openRow(row, alive)));
@@ -106,8 +109,14 @@ async function openRow(row, alive) {
   else {
     if (row.live && channel.live?.subOnly) throw new Error("This live stream is subscriber-only.");
     variants = await api.resolveUnlisted(
-      { login: channel.login, streamId: row.streamId, start: row.start, exact: row.exact, hosts: channel.hosts },
-      (s) => alive() && status(s));
+      { login: channel.login, streamId: row.streamId, start: row.start, exact: row.exact, endOnly: row.endOnly, hosts: channel.hosts },
+      (s) => { if (alive()) { status(s); $("stop").hidden = !row.endOnly || !channel.rows; } }, alive);
+    if (!alive()) return;
+    if (row.endOnly) {
+      row = (await loadRows(channel.login)).find((r) => r.streamId === row.streamId) || row;
+      const listed = channel.rows?.find((r) => r.streamId === row.streamId);
+      if (listed) Object.assign(listed, row);
+    }
   }
   if (alive()) await play({ title: row.title || "Stream", name: channel.name, start: row.start, live: !!row.live, variants }, alive);
 }
@@ -208,6 +217,7 @@ if (video.requestPictureInPicture && document.pictureInPictureEnabled) {
   $("pip").hidden = false;
   $("pip").addEventListener("click", () => video.requestPictureInPicture().catch((e) => status(e.message, true)));
 }
+$("stop").addEventListener("click", () => { ticket++; showList(); });
 $("back").addEventListener("click", () => {
   if (channel.lazy) return go((alive) => openTarget({ channel: channel.login }, alive));
   ticket++;

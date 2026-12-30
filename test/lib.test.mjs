@@ -42,3 +42,7 @@ test("mergeStreams marks unlisted streams and the live one", () => {
     { streamId: "3", vodId: "v3", start: 3000 });
   assert.deepEqual(rows.map((r) => [r.streamId, r.vod?.id, !!r.live]), [["3", "v3", true], ["2", "v2", false], ["1", undefined, false]]);
 });
+test("a published VOD replaces an end-only row", () => {
+  const [row, ...rest] = L.mergeStreams([{ streamId: "1", start: 9000, endOnly: true }], [{ id: "v", streamId: "1", start: 1000 }], null);
+  assert.deepEqual([row.start, row.endOnly, rest.length], [1000, false, 0]);
+});

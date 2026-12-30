@@ -4,7 +4,8 @@ const MAX_AGE = 60 * 86400; // Twitch keeps nothing longer than this
 const epoch = (iso) => Math.floor(Date.parse(iso) / 1000);
 const key = (login) => `tracked:${login}`;
 
-/** Rows are { streamId, start, exact, duration, title }. List pages only give the minute; stream pages give the second. */
+/** Rows are { streamId, start, exact, endOnly, duration, title }. With endOnly, `start` is really when the stream ended.
+ *  List pages only give the minute; stream pages give the second. */
 export function parseTracker(html, url) {
   const [, login, streamId] = /^https:\/\/twitchtracker\.com\/(\w+)\/streams(?:\/(\d+))?/.exec(url) || [];
   if (!login) return null;
@@ -36,8 +37,9 @@ export async function saveRows({ login, rows, full }) {
   const byId = new Map(stored.rows.map((r) => [r.streamId, r]));
   for (const r of rows) {
     const old = byId.get(r.streamId) || {};
-    const next = { ...old, ...r };
-    if (old.exact && !r.exact) Object.assign(next, { start: old.start, exact: true });
+    const next = { ...old, ...r, endOnly: !!r.endOnly };
+    if ((old.exact && !r.exact) || (r.endOnly && old.start && !old.endOnly))
+      Object.assign(next, { start: old.start, exact: old.exact, endOnly: false });
     byId.set(r.streamId, next);
   }
   const all = [...byId.values()].filter((r) => r.start > Date.now() / 1000 - MAX_AGE);

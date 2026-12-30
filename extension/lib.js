@@ -103,7 +103,7 @@ export function mergeStreams(tracked, vods, live) {
   const rows = tracked.map((t) => ({ ...t }));
   for (const v of vods) {
     const row = rows.find((r) => (v.streamId ? r.streamId === v.streamId : Math.abs(r.start - v.start) < 300));
-    if (row) Object.assign(row, { vod: v, title: v.title || row.title, start: v.start, duration: v.duration });
+    if (row) Object.assign(row, { vod: v, title: v.title || row.title, start: v.start, endOnly: false, duration: v.duration });
     else rows.push({ streamId: v.streamId, start: v.start, duration: v.duration, title: v.title, vod: v });
   }
   if (live) {

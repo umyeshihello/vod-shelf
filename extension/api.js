@@ -3,9 +3,11 @@ import { QUALITIES, parseMaster, parsePreview, qualityLabel, fixMuted } from "./
 
 const CLIENT_ID = "kimne78kx3ncx6brgo4mv6wki5h1ko"; // Twitch's own public web client
 // Starting point only. Hosts seen in VOD previews are remembered, so the list keeps itself current.
+const ACTIVE_HOSTS = [
+  "d2vi6trrdongqn", "d2nvs31859zcd8", "d3vd9lfkzbru3h", "dgeft87wbj63p", "d1m7jfoe9zdc1j", "d3fi1amfgojobc", "d3stzm2eumvgb4",
+];
 const KNOWN_HOSTS = [
-  "d2vi6trrdongqn", "d2nvs31859zcd8", "d3vd9lfkzbru3h", "dgeft87wbj63p", "d1m7jfoe9zdc1j", "d3fi1amfgojobc",
-  "d3stzm2eumvgb4", "ds0h3roq6wcgc", "d2aba1wr3818hz", "d3c27h4odz752x", "ddacn6pr5v0tl", "d3aqoihi2n8ty8",
+  ...ACTIVE_HOSTS, "ds0h3roq6wcgc", "d2aba1wr3818hz", "d3c27h4odz752x", "ddacn6pr5v0tl", "d3aqoihi2n8ty8",
 ];
 
 const get = (url, opts = {}) => fetch(url, { credentials: "omit", signal: AbortSignal.timeout(20000), ...opts });
@@ -61,6 +63,7 @@ export async function getChannel(login) {
   const { user } = await gql(
     `query($login: String!) { user(login: $login) {
       displayName
+      lastBroadcast { id startedAt title }
       stream { id title createdAt restrictionType archiveVideo { id } }
       videos(first: 100, type: ARCHIVE, sort: TIME) { edges { node { ${VOD_FIELDS} } } }
     } }`,
@@ -71,8 +74,12 @@ export async function getChannel(login) {
   await rememberHosts([...new Set(vods.map((v) => v.host).filter(Boolean))]);
   const s = user.stream;
   // Remember a live stream's exact start, so it can still be found if its VOD never appears.
-  // (Don't use lastBroadcast.startedAt for this: it can be hours after the real start.)
   if (s && !s.restrictionType) await saveRows({ login, rows: [{ streamId: s.id, start: epoch(s.createdAt), exact: true, title: s.title }] });
+  // Once offline, Twitch still names the last stream even if the channel saves no VODs.
+  // Its "startedAt" is then really about when the stream ended.
+  const b = user.lastBroadcast;
+  if (!s && b?.id && b.startedAt && !vods.some((v) => v.streamId === b.id))
+    await saveRows({ login, rows: [{ streamId: b.id, start: epoch(b.startedAt), endOnly: true, title: b.title }] });
   return {
     name: user.displayName,
     vods,
@@ -138,6 +145,11 @@ async function sha1(text) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+async function playlistUrl(host, login, streamId, start) {
+  const name = `${login}_${streamId}_${start}`;
+  return `https://${host}.cloudfront.net/${(await sha1(name)).slice(0, 20)}_${name}/chunked/index-dvr.m3u8`;
+}
+
 const exists = (url) => get(url, { method: "HEAD" }).then((r) => r.ok, () => false);
 
 /** Returns the first URL that exists, checking a limited number at once. */
@@ -153,25 +165,69 @@ async function firstExisting(urls, onProgress) {
   return found;
 }
 
+const MAX_LENGTH = 24 * 3600;
+
+/** Finds a stream when only its end is known, by trying every second backwards from there. */
+async function searchBack({ login, streamId, end, hosts, alive, onStatus }) {
+  let hit = null, slowest = 0, failures = 0;
+  const progress = new Map(hosts.map((h) => [h, 0]));
+  const timer = setInterval(() => {
+    slowest = Math.min(...progress.values());
+    onStatus(`Twitch doesn't say when this stream started, so searching back from when it ended. Checked ${Math.floor(slowest / 3600)}h ${Math.floor(slowest / 60) % 60}m so far…`);
+  }, 500);
+  const check = async (url) => {
+    for (let attempt = 0; attempt < 4 && alive() && !hit; attempt++) {
+      const status = await get(url, { method: "HEAD", cache: "no-store" }).then((r) => r.status, () => 0);
+      if (status === 200) return true;
+      if (status === 403 || status === 404) return false;
+      await new Promise((r) => setTimeout(r, 500 * 2 ** attempt)); // busy or offline, so ease off
+    }
+    if (alive() && !hit) failures++;
+    return false;
+  };
+  try {
+    await Promise.all(hosts.map(async (host) => {
+      let back = -30;
+      await Promise.all(Array.from({ length: 40 }, async () => {
+        while (!hit && alive() && back < MAX_LENGTH && failures < 200) {
+          const t = end - back++;
+          const url = await playlistUrl(host, login, streamId, t);
+          if (await check(url)) hit = { url, start: t };
+          progress.set(host, Math.max(0, back));
+        }
+      }));
+    }));
+  } finally { clearInterval(timer); }
+  if (!hit && failures) throw new Error("Lost connection to Twitch's servers during the search. Try again.");
+  return hit;
+}
+
 /** Finds a stream's files directly, for streams with no VOD on the channel page. */
-export async function resolveUnlisted({ login, streamId, start, exact, hosts: preferred }, onStatus = () => {}) {
+export async function resolveUnlisted({ login, streamId, start, exact, endOnly, hosts: preferred }, onStatus = () => {}, alive = () => true) {
   let blocked = null;
   if (!exact) {
     onStatus("Getting the exact start time…");
     await readTracker(login, streamId).catch((e) => { blocked = e; });
     const row = (await loadRows(login)).find((r) => r.streamId === streamId);
-    if (row) ({ start, exact } = row);
+    if (row) ({ start, exact, endOnly } = row);
   }
   if (!start) throw blocked instanceof TrackerBlocked ? blocked : new Error("Couldn't find when this stream started, so it can't be located.");
   const hosts = await getHosts(preferred);
   const urls = async (times, from, to) => (await Promise.all(times.map(async (t) => {
-    const name = `${login}_${streamId}_${t}`;
-    const hash = (await sha1(name)).slice(0, 20);
-    return hosts.slice(from, to).map((h) => `https://${h}.cloudfront.net/${hash}_${name}/chunked/index-dvr.m3u8`);
+    return Promise.all(hosts.slice(from, to).map((h) => playlistUrl(h, login, streamId, t)));
   }))).flat();
   onStatus("Looking on Twitch's servers…");
-  let hit = await firstExisting(await urls([start]));
-  if (!hit) {
+  let hit = null;
+  if (endOnly) {
+    const { hosts: seen = [] } = await browser.storage.local.get("hosts");
+    const found = await searchBack({ login, streamId, end: start, hosts: [...new Set([...ACTIVE_HOSTS, ...seen])], alive, onStatus });
+    if (!alive()) return [];
+    if (found) {
+      hit = found.url;
+      await saveRows({ login, rows: [{ streamId, start: found.start, exact: true }] }); // instant next time
+    }
+  } else hit = await firstExisting(await urls([start]));
+  if (!hit && !endOnly) {
     // Without an exact time we only know the minute, so try each second around it, likeliest first.
     const near = [];
     if (!exact) for (let i = 1; i < 60; i++) near.push(start + i);
