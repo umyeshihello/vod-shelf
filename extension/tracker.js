@@ -18,7 +18,8 @@ export function parseTracker(html, url) {
     const doc = new DOMParser().parseFromString(html, "text/html");
     for (const a of doc.querySelectorAll('a[href*="/streams/"]')) {
       const id = /\/streams\/(\d+)/.exec(a.getAttribute("href"))?.[1];
-      const start = epoch(a.querySelector("time[datetime]")?.getAttribute("datetime"));
+      // The page's own script redraws the list with data-start (in ms) in place of the <time> tag.
+      const start = a.dataset.start ? Math.floor(a.dataset.start / 1000) : epoch(a.querySelector("time[datetime]")?.getAttribute("datetime"));
       if (!id || !start) continue;
       const hours = parseFloat(/([\d.]+)\s*h/.exec(a.querySelector(".duration")?.textContent)?.[1]);
       rows.push({ streamId: id, start, exact: false, duration: hours * 3600 || null, title: a.querySelector(".what b")?.textContent.trim() || "" });
